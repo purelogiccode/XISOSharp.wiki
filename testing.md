@@ -1,0 +1,315 @@
+# Testing
+
+XISOSharp treats byte-compatibility with the reference C tool as its core guarantee.
+This page describes the automated test suite, the test fixtures, the
+reference-comparison scripts, and the benchmarks.
+
+- [Test suite](#test-suite)
+- [TestData fixtures](#testdata-fixtures)
+- [Reference cross-checking](#reference-cross-checking)
+- [Coverage](#coverage)
+- [Benchmarks](#benchmarks)
+- [The GUI regression tester](#the-gui-regression-tester)
+
+## Test suite
+
+The xUnit suite lives in `XISOSharp.Tests` (engine + CLI, targets: net8.0/net9.0/net10.0).
+`ZArchiveSharp.Tests` (pure-C# ZArchive/zstd port) moved to the sibling
+`../CSharp_ZArchiveSharp` repo with its own solution and CI. Run the local suite with:
+
+```bash
+dotnet test XISOSharp.Tests
+```
+
+(Plain `dotnet test` on the solution runs it.)
+
+Highlights:
+
+| Area | Files |
+|---|---|
+| Core create/extract/list/rewrite round-trips | `IntegrationTests.cs` |
+| Reader edge cases and XGD offset detection | `XisoReaderTests.cs`, `XisoReaderEdgeCaseTests.cs` |
+| Writer edge cases (empty dirs, large files, custom names) | `XisoWriterEdgeCaseTests.cs` |
+| AVL tree behavior | `AvlTreeTests.cs`, `AvlTreeEdgeCasesTests.cs`, `AvlNodeTests.cs` |
+| Audit | `AuditXisoTests.cs` |
+| Repair (class-C in-place, backup/dry-run, CISO/split refusals) | `XisoRepairTests.cs` |
+| Salvage rebuild (carry/drop, CISO, `--repair-out`, `-y`/`-n`) | `XisoSalvageTests.cs` |
+| Executable info (`GetXexInfo`/`GetXbeInfo`, explorer, CLI) | `XbeInfoTests.cs`, `XisoCsoExplorerTests.cs` |
+| Disc identity (`VolumeInfo.DiscFormat`, `-i`) | `XisoDiscFormatTests.cs` |
+| Validation | `XisoValidatorTests.cs` |
+| Boyer–Moore search | `BoyerMooreTests.cs`, `BoyerMooreEdgeCasesTests.cs` |
+| Encoding (Latin-1 round-trips) | `Latin1EncodingTests.cs` |
+| Glob matching | `GlobMatcherTests.cs` |
+| Exclude patterns | `ExcludePatternsTests.cs` |
+| Skip/prepend sectors | `SkipPrependSectorsTests.cs` |
+| Unpack resume (`UnpackOptions.SkipExisting`, cancel+resume, copy-out) | `UnpackResumeTests.cs` |
+| Table writer (offsets, encoding, byte-identity with writer output) | `DirectoryEntryTableWriterTests.cs` |
+| Snapshot (`Fixtures/test_fixture.iso` byte-identity; extract/rewrite SHA-256 per file) | `XisoSnapshotTests.cs` |
+| Corruption resilience (truncated tables, bad pointers, huge sizes, bad names, >4 GB) | `XisoCorruptionResilienceTests.cs` |
+| Reader gap-closers (multi-sector tables, disc probes, device errors, sentinels) | `XisoCoverageTests.cs` |
+| Legacy interop (extract-xiso 2.7.1 images via `llCompat` extract/list/rewrite) | `XisoLegacyInteropTests.cs` |
+| In-place patching (replace/add, table moves, errors, backup, `.xbe`, `--copy-in` CLI) | `XisoPatcherTests.cs` |
+| Extraction robustness (truncation errors, file context, `--continue-on-error`, CLI) | `ExtractRobustnessTests.cs` |
+| XISO → ZAR conversion (extract round-trip, zstd ratio gate, reader hashes, `removeUpdate`, offsets, `zarchive.exe` interop) | `XisoZarConvertTests.cs` |
+| Input==output safety guards (library + CLI) and misplaced-flag errors | `XisoOutputGuardTests.cs`, `CliOutputGuardTests.cs` |
+| Extract destination edge cases: trailing separators, UNC, spaces, empty, CLI end-to-end | `CliDestinationDirTests.cs` |
+| Public stream API (`OpenImageStream`, `Stream` overloads, seekability guards) | `XisoStreamApiTests.cs` |
+| Destination filesystems (`IFilesystem`, `LocalFilesystem`, `MemoryFilesystem`, generic `UnpackImage` parity) | `XisoFilesystemTests.cs` |
+| Image explorer (`XisoExplorer` load/navigate/copy-out/hash/XEX/path helpers) | `XisoExplorerTests.cs` |
+| Image splitting (`XisoSplitter` split/halves/join, alignment, guards, CLI verbs) | `XisoSplitTests.cs` |
+| CISO compress/decompress, split parts, `.cso` auto-detect | `CisoTests.cs`, `CisoAutoDetectTests.cs` |
+| Golden interop vs reference `xdvdfs-cli 0.8.3` (both directions, split layout) | `CisoSplitInteropTests.cs` |
+| Logging, constants, types, exceptions | `LoggerTests.cs`, `ConstantsTests.cs`, `TypesTests.cs`, `XisoExceptionTests.cs`, … |
+
+Conventions:
+
+- Tests run **sequentially** (`[Collection("Sequential")]`) because create/extract
+  operations temporarily change the current directory.
+- Tests create their own temp directories and clean up afterwards.
+- A snapshot-style round-trip (create → extract → compare SHA-256 of every file) is
+  the standard correctness pattern, locked by the checked-in reference
+  `XISOSharp.Tests/Fixtures/test_fixture.iso` (built deterministically with
+  `fileTime: 0`; regenerate with `XISO_UPDATE_FIXTURE=1 dotnet test --filter
+  FullyQualifiedName~RegenerateFixtureIso_WhenRequested`).
+- Reference-binary interop tests (`CisoSplitInteropTests.cs`,
+  `XisoLegacyInteropTests.cs`) silently pass when the binary under `References/`
+  is absent, so CI and clean checkouts stay green.
+
+## TestData fixtures
+
+`TestData/` holds stable fixtures:
+
+| Path | Purpose |
+|---|---|
+| `source/` | Reference source tree: `binary.bin`, `file1.txt`, `file2.txt`, `subdir/`, `empty_dir/`, `test.xbe` |
+| `rewrite_c/` | Output of the reference C tool (known-good) |
+| `rewrite_cs/` | Output of this implementation (compared against `rewrite_c/`) |
+| `output/` | Scratch area used by tests |
+
+The presence of `test.xbe` ensures the media-enable patch path is exercised on every
+create round-trip.
+
+## Reference cross-checking
+
+Two PowerShell helpers compare this implementation against the original C tool:
+
+### `Scripts/Build-CReference.ps1`
+
+Builds the reference `extract-xiso` from the bundled sources under `References/`
+(CMake-based). Requires a C compiler (e.g. Visual Studio Build Tools or gcc).
+
+### `Verify-Output.ps1`
+
+Runs both tools over the same inputs and diffs the results:
+
+```powershell
+.\Verify-Output.ps1
+```
+
+Parameters (all optional):
+
+| Parameter | Default / values |
+|---|---|
+| `-CExtractXiso` | Path to the C tool's `extract-xiso.exe` |
+| `-CsExtractXiso` | Path to this project's CLI executable |
+| `-TestData` | Path to the `TestData` folder |
+| `-Mode` | `all` (default) — runs every scenario; or one of `version`, `create`, `extract`, `list`, `rewrite` |
+
+> [!NOTE]
+> The script defaults point at the sibling repo layout
+> (`C:\Sincronizar\source\repos\CSharp_ExtractXiso`). Pass explicit paths if your
+> checkout differs.
+
+## Reference-binary interop tests
+
+`XISOSharp.Tests/CisoSplitInteropTests.cs` (split-CSO golden vectors vs the
+reference `xdvdfs-cli 0.8.3`) and (in the sibling `../CSharp_ZArchiveSharp` repo)
+`ZArchiveSharp.Tests/ZArchiveSharpTests.cs` (`zarchive.exe` both-directions interop) shell out to reference binaries that live
+in the gitignored `References/` folder (`References/xdvdfs-0.8.3/xdvdfs.exe`;
+the ZArchiveSharp-side `zarchive.exe` now lives in the sibling `../CSharp_ZArchiveSharp`
+repo at `References/ZArchive-0.1.2/zarchive.exe`). The convention, mirroring the
+`zarchive.exe` pattern:
+
+- Tests silently pass (early `return`) when the binary is absent, so CI and clean
+  checkouts stay green without the binaries.
+- `xdvdfs` parts land relative to the child working directory (the reference
+  `SplitOutput` derives part names from the file name only), so tests set
+  `ProcessStartInfo.WorkingDirectory` to a temp dir.
+- The content oracle is `xdvdfs md5` (`open_image`-aware): `unpack`/`copy-out`
+  take raw ISOs only, and stock 0.8.3 itself cannot read sparse multi-part files,
+  so multi-part assertions check writer-layout parity plus our-reader round-trips.
+  See [Compression](compression#round-trip--interop).
+
+## Media-patch integration verification
+
+The `.xbe` media-enable patch (pattern `E8 CA FD FF FF 85 C0 7D`, byte 7 → `0xEB`) is
+applied when **writing** an ISO (create/rewrite), never when extracting. It is covered
+at three levels:
+
+1. **Unit tests** — `BoyerMooreTests` (search semantics) and `XisoWriterEdgeCaseTests`
+   (`CreateXiso_MediaEnable_*`): create→extract round-trips that assert the patched
+   bytes, including a pattern straddling the 2 MB read-buffer boundary (exercises the
+   Boyer-Moore overlap logic), the disabled mode (`-m` / `Logger.MediaEnable = false`),
+   and that non-`.xbe` files are untouched.
+2. **Reference cross-check script** — `Scripts/Verify-MediaPatch.ps1`:
+   1. extracts a real game ISO once (extraction never patches → original `.xbe` bytes),
+   2. creates an ISO from those files with the reference C tool and this
+      implementation, patched (default) and unpatched (`-m`),
+   3. reads the `.xbe` files back out of each created ISO and proves: patched and
+      unpatched files are byte-identical between the two tools; at every pattern site
+      the patched file differs from the original exactly at byte 7 (`0x7D` → `0xEB`)
+      and nowhere else; `.xbe` files without the pattern are untouched; unpatched
+      creates keep the original bytes.
+3. **Real-ISO validation** (Redump dumps of original Xbox games):
+   - *007 – Everything or Nothing*: `default.xbe` and `driving.xbe` each contain one
+     pattern site (`0x5399C` / `0x2561A1`) — patched output byte-identical between
+     tools and matching the exact expected transformation; 16/16 checks passed.
+   - *007 – Agent Under Fire*: `bond.xbe` has no pattern site — untouched by both
+     tools.
+
+```powershell
+.\Scripts\Verify-MediaPatch.ps1 -IsoPath "H:\XBOXTest\007 - Everything or Nothing [NTSC-U][Redump].iso"
+```
+
+Parameters: `-IsoPath`, `-CExtractXiso` (reference C tool), `-CsExtractXiso` (this
+implementation), `-WorkDir`, `-SkipExtract` (reuse an existing extraction).
+
+## Coverage
+
+The CI collects coverage with XPlat code coverage:
+
+```bash
+dotnet test XISOSharp.Tests --collect:"XPlat Code Coverage"
+```
+
+The report (`coverage.cobertura.xml`) is uploaded as a CI artifact from the
+`ubuntu-latest` job.
+
+Measured line coverage (coverlet, full suite): `XisoReader.cs` 95.9%,
+`XisoWriter.cs` 86.6%, `AvlTree.cs` 100% — all above the 85% target. The
+remaining reader gaps are unreachable-by-construction defenses: the
+per-table entry-count caps (offsets are 16-bit, so >65536 distinct positions
+cannot occur), mid-copy I/O races, ACL-only permission paths, volume
+re-checks after a successful entry lookup, and legacy degenerate table
+shapes neither writer emits.
+
+## Benchmarks
+
+`XISOSharp.Benchmarks` uses BenchmarkDotNet (`[MemoryDiagnoser]`) for:
+
+| Benchmark | Measures |
+|---|---|
+| `AvlTreeBenchmarks` | AVL insert performance |
+| `BoyerMooreBenchmarks` | Pattern search performance |
+| `NumSectorsBenchmarks` | Sector math |
+
+```bash
+dotnet run --project XISOSharp.Benchmarks -c Release
+```
+
+`ZArchiveSharp.Benchmarks` (zstd L1/L6/L19 compress + decode, `.zar` pack/extract
+over memory streams) moved with the library to the sibling `../CSharp_ZArchiveSharp`
+repo — run it there:
+
+```bash
+dotnet run --project ZArchiveSharp.Benchmarks -c Release -- --filter *
+```
+
+## The GUI regression tester
+
+`XISOSharpTester` is a WPF application (net10.0-windows) for **batch regression
+testing**: it runs the same scenario across many ISOs with the reference C tool and
+this implementation, compares outputs (file sets and hashes via `HashUtil`), and
+exports PDF reports (`PdfExporter`). Services:
+
+| Service | Purpose |
+|---|---|
+| `ExtractXisoWrapper` | Invokes the reference `extract-xiso.exe` |
+| `XisoTestRunner` | Orchestrates test scenarios and comparisons |
+| `HashUtil` | SHA-256 comparison of extracted outputs |
+| `PdfExporter` | Test-session report generation |
+| `TestProgress` | UI progress reporting |
+
+Its main page also has an **Explore** section: an in-process image browser
+(`TreeView` with lazy directory loading over `XisoExplorer` — no extraction)
+with per-node copy-out, SHA-256 display, and an XEX2 info panel.
+
+All GUI runners share one core implementation: the single shared
+`XISOSharp.ProcessRunner` (async drains, timeout, tree-kill) + `XISOSharp.ToolLocator`
+(override → sibling of the app → `PATH`, plus a `-v` probe) — replacing the old
+per-app runners.
+
+It targets Windows only and is not part of CI.
+
+## The CLI battle harness
+
+`XISOSharp.BattleTests` is a console harness that pits the **XISOSharp CLI** against
+reference tools over real game dumps: the native **`extract-xiso.exe` v2.7.1**
+(beside the harness), **`xdvdfs.exe` 0.8.3** (xdvdfs-parity features), and
+**`xboxkit.exe` 0.7** (XboxKit-parity archival features). It shells out to the
+executables — no in-process library calls — so it tests exactly what end users run:
+
+- **Sampling:** picks a random sample of `*.iso` files (default **3**) from
+  `H:\XBOXTest` (override with `--dir`, `--count`, explicit `*.iso` paths, or a
+  `--seed` for reproducibility — the seed is reported for re-runs).
+- **Battles per ISO** (select with `--ops <a,b,c>`; default = all; ops whose
+  oracle exe is missing are skipped):
+  - extract-xiso oracle:
+    - `list` — `-l` entry lines must match exactly;
+    - `extract` — `-x -d` trees must match: same file set (ordinal), same per-file
+      SHA-256, same directory set;
+    - `rewrite` — `-r -d` outputs must match byte-for-byte (SHA-256). Inputs are
+      staged to copies first (the oracle renames its input to `.old`; the sources on
+      `H:` are never touched).
+  - xdvdfs oracle (xdvdfs-parity features):
+    - `checksum` — deterministic SHA3-256 image checksums must match exactly;
+    - `md5` — per-file MD5 lists must agree (xdvdfs-only dir rows are noted, not fatal);
+    - `unpack` — `--unpack` vs `xdvdfs unpack`: extracted trees must match;
+    - `pack` — `-c -m` vs `xdvdfs pack` over the same unpacked dir: the content
+      checksums of both images must match (layout-agnostic parity);
+    - `cso` — round-trip: XISOSharp compresses, **xdvdfs reads the CSO back**
+      (md5 per file), XISOSharp decompresses, content checksum must equal the source.
+  - xboxkit oracle (XboxKit-parity archival features; each side gets a staged copy):
+    - `petrify`/`video`/`random`/`seed`/`zar` — outputs must match byte-for-byte
+      (SHA-256). `zar` parity holds because our name table follows btree
+      discovery order like xboxkit's (not pack order — see
+      [Archival](archival#zar)). Exception: `petrify` falls back to a structural tiebreaker on
+      mismatch — our skeleton must verify (bones verbatim, rest zeroed); if it
+      does while xboxkit's does not, the op Skips as an oracle-side defect
+      (xboxkit 0.7 zeroes filesystem tables inside mixed bone/file extents, see
+      [Troubleshooting](troubleshooting#petrify-battle-skipped-oracle-emits-unreadable-skeleton));
+    - `trim`/`wipe` — the game partition is staged to a sector-0 file first
+      (xboxkit 0.7 cannot trim/wipe a full Redump: `-t`/`-w` alone write nothing
+      there and `-y` silences the warning), then both tools run on it and the
+      outputs are compared byte-for-byte;
+    - `rebuild` — components extracted once, then the game partition is staged
+      to a sector-0 file as the `<xiso>` input for both tools (neither
+      rebuilder accepts a full Redump there — both validate the XISO header at
+      `0x10000`); both tools rebuild the full redump and each rebuilt image
+      must match the original byte-for-byte. xboxkit's output is read at its
+      deterministic `<stem>.iso` path beside its staged input, never by
+      newest-file guess (the staged component copies share that directory);
+  - Redump-only ops (`video`/`random`/`seed`/`trim`/`wipe`/`petrify`/`rebuild`)
+    auto-**skip** on trimmed XISOs — the reference tools refuse them there
+    (xboxkit always exits 0, so success is detected via output files).
+- **Timing:** every op reports `cli` vs `native`/`xdvdfs`/`xboxkit` seconds and a
+  ratio; the summary totals both sides (JIT caveat: XISOSharp pays warm-up on its
+  first op).
+- **Exit codes:** `0` all passed, `1` config error, `2` any check failed.
+- **Reports:** `BattleReports/battle_<stamp>.txt|.json` next to the sources
+  (per-op `cliSeconds`/`oracleSeconds` and per-tool totals in the JSON).
+
+```bash
+dotnet run --project XISOSharp.BattleTests -c Release -- --seed 2026
+XISOSharp.BattleTests --ops list,extract,rewrite --count 3 --dir "H:\XBOXTest"
+XISOSharp.BattleTests --ops checksum,md5,unpack,pack,cso      # xdvdfs-parity features
+XISOSharp.BattleTests --ops petrify,video,random,seed,trim,wipe,zar,rebuild  # XboxKit archival
+```
+
+This is the regression gate for the extract-xiso byte-parity contract
+([xdvdfs Compat](xdvdfs-compat) covers the packing layer; the format details —
+attribute normalization and empty-file frontier sectors — are in
+[XISO Format](xiso-format#attributes)).
+
+See also: [Building](building) · [Contributing](contributing) ·
+[Conversion plan](https://github.com/purelogiccode/XISOSharp/blob/master/ConversionPlan.md)

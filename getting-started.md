@@ -1,0 +1,194 @@
+# Getting Started
+
+This page gets you from zero to your first XISO extract and creation, using either the
+command-line tool or the .NET library.
+
+## Requirements
+
+| Component | Requirement |
+|---|---|
+| OS | Windows, Linux, or macOS |
+| .NET SDK (build from source) | 10.0.301 or newer (see [`global.json`](https://github.com/purelogiccode/XISOSharp/blob/master/global.json)) |
+| .NET runtime (run prebuilt binaries) | .NET 8, .NET 9, or .NET 10 |
+| Disk space | At least 2× the ISO size for extraction, plus workspace for creation |
+
+> [!NOTE]
+> The library targets `net8.0`, `net9.0`, and `net10.0`. The CLI multi-targets the
+> same three frameworks (net10.0 ships as the published binary) and can be published
+> as a **self-contained single-file** binary for any platform,
+> requiring no installed runtime — see [Building](building#publishing).
+
+## Option 1 — The command-line tool
+
+### Build or download
+
+```bash
+git clone https://github.com/purelogiccode/XISOSharp.git
+cd XISOSharp
+
+# Framework-dependent build (requires the .NET 10 SDK)
+dotnet build XISOSharp.Cli -c Release
+
+# Or a self-contained single-file binary for your platform (no runtime needed)
+dotnet publish XISOSharp.Cli -c Release -r win-x64 --self-contained -p:PublishSingleFile=true
+# Supported RIDs: win-x86, win-x64, win-arm64, linux-x64, linux-arm64, osx-x64, osx-arm64
+# Or publish all seven at once: ./publish-cli.ps1  (binaries land in publish/<rid>/)
+```
+
+A framework-dependent `dotnet build` produces `XISOSharp.Cli(.exe)` in
+`XISOSharp.Cli/bin/Release/net10.0/`; a self-contained `dotnet publish` (or
+`./publish-cli.ps1`, whose output lands in `publish/<rid>/`) ships the same tool
+renamed to **`XISOSharp`** (Windows: `XISOSharp.exe`).
+
+### First extraction
+
+```bash
+XISOSharp -d ./extracted game.iso
+```
+
+- `-d ./extracted` — output directory (created if missing)
+- `game.iso` — any XISO image; GLOBAL/XGD2/XGD3/XGD1 formats are detected automatically
+
+```text
+extract-xiso v2.7.1 (01.11.14) for win - written by in <in@fishtank.com>
+
+extracting game.iso:
+
+creating dir1\ (0 bytes) [OK]
+...
+2 files in game.iso total 5012 bytes
+```
+
+If the run is interrupted (Ctrl+C, power loss), re-run it with `--skip-existing`
+to resume instead of starting over — files already on disk with matching sizes are
+skipped (`skip: <path>`), only the missing ones are written:
+
+```bash
+XISOSharp --skip-existing -d ./extracted game.iso
+```
+
+### First creation
+
+```bash
+XISOSharp -c ./game_files
+```
+
+Creates `game_files.iso` in the current directory from the contents of `./game_files`.
+Optionally pass an output name:
+
+```bash
+XISOSharp -c ./game_files my_game.iso          # written to ./my_game.iso
+XISOSharp -c ./game_files ./out/my_game.iso     # name may include a directory
+```
+
+### First listing
+
+```bash
+XISOSharp -l game.iso
+```
+
+Lists the top-level entries. Use `-t` for a recursive listing with sizes, or see the
+[CLI Reference](cli) for all modes.
+
+## Option 2 — The .NET library
+
+The core engine is published to NuGet as the **`XISOSharp`** package.
+
+### Install
+
+```bash
+dotnet add package XISOSharp
+```
+
+or via the NuGet Package Manager in Visual Studio.
+
+### Extract
+
+```csharp
+using XISOSharp;
+
+int result = XisoReader.Extract("game.iso", "output_directory", llCompat: false);
+if (result == 0)
+    Console.WriteLine("Extraction succeeded");
+
+// Resume an interrupted run: skip files already on disk with matching sizes
+int resumed = XisoReader.UnpackImage("game.iso", "output_directory",
+    options: new UnpackOptions { SkipExisting = true });
+```
+
+### Create
+
+```csharp
+int result = XisoWriter.CreateXiso(
+    rootDirectory: "source_directory",
+    outputDirectory: "output_directory",
+    inRoot: null,            // null = build the tree from the file system
+    sourceStream: null,      // only used in rewrite mode
+    out string? outIsoPath,
+    inName: "game.iso",
+    progressCallback: null);
+```
+
+### List
+
+```csharp
+int result = XisoReader.List("game.iso", llCompat: false);
+```
+
+> [!TIP]
+> `llCompat` controls the directory right-offset calculation. Pass `true` for images
+> that were **not** written by extract-xiso-family tools (non-optimized layout); pass
+> `false` for optimized images. The CLI decides automatically by probing the
+> optimized-tag marker — see [XISO Format](xiso-format#optimized-tag).
+
+### Archival (Redump lossless)
+
+```bash
+# Video filler seed wipe trim petrify update zar — XboxKit parity
+XISOSharp --video game.redump.iso              # L0 head + L1 tail via XgdTables
+XISOSharp --random game.iso                    # filler gaps via GetXisoRanges/MergeRanges
+XISOSharp --seed game.iso                      # XGD1 PRNG brute-force (XboxPrng)
+XISOSharp --wipe -o wiped.iso game.iso
+XISOSharp --trim -o trimmed.iso game.iso
+XISOSharp --petrify game.iso                   # skeleton + .hash SHA-1
+XISOSharp --update game.redump.iso             # XGD3 su20076000_00000000
+XISOSharp --zar -o game.zar game.iso           # zstd
+XISOSharp --zar --jobs 4 --policy auto-rename game1.iso game2.iso  # parallel + skip|overwrite|auto-rename
+XISOSharp --all game.redump.iso                # all of the above + --video/--wipe
+
+# Lossless rebuild (security sectors are rebuild-only)
+XISOSharp rebuild game.xiso video.iso filler.bin su20076000_00000000 -o rebuilt.redump.iso --security-sectors sectors.txt
+XISOSharp validate --validate-checksums game.redump.iso rebuilt.redump.iso
+```
+
+See [Archival Workflows](archival).
+
+### Build-Image & CISO & Checksum (xdvdfs parity)
+
+```bash
+# Ordered remapping with wax captures + negation + xdvdfs.toml
+XISOSharp build-image ./src -m "bin:/" -m "assets/**:/assets/{1}" -O out.iso
+XISOSharp build-image -D -m "!secret/**" -m "**:/{0}" ./src   # --dry-run
+XISOSharp image-spec from -O dist/image.iso -m "bin:/" xdvdfs.toml
+
+# CISO compress/decompress (DEFLATE v1 + LZ4 v2, align 0/1/2)
+XISOSharp compress ./game_dir game.cso --ciso-level 9 --ciso-version 2 --ciso-split 0
+XISOSharp decompress game.cso game.iso   # uncso/decso aliases; split .1.cso input accepted
+
+# Deterministic SHA3-256 image checksum (BTreeMap sorted, xdvdfs compat)
+XISOSharp checksum game.iso
+```
+
+See [Build-Image](xdvdfs-compat#build-image) · [Compression](compression) · [Checksums](xdvdfs-compat#checksum).
+
+## Next steps
+
+- [CLI Reference](cli) — every flag and mode (archival + xdvdfs verbs)
+- [Library Overview](library) — architecture and API highlights (`IBlockDevice`, `XisoChecksum`, `RemapFilesystem`)
+- [Redump & Disc Layouts](redump-workflows) — XGD offsets (incl. hybrid `0x89D80000`), video partitions
+- [Archival Workflows](archival) — video/filler/seed/wipe/trim/petrify/update/ZAR/rebuild
+- [xdvdfs Compat](xdvdfs-compat) — build-image, CISO, BlockDevice, checksum
+- [XISO Format](xiso-format) — empty-dir `0x0000` sentinel + reserved bits
+- [FAQ](faq) — common questions
+
+> **Docs site:** open `docs/index.html` (left sidebar via `_sidebar.md`).
