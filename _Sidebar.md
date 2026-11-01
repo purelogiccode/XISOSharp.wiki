@@ -10,6 +10,7 @@
   - [Build-Image & Image-Spec](xdvdfs-compat#build-image)
   - [Checksums](xdvdfs-compat#checksum)
   - [XISO Format](xiso-format)
+  - [Known Limitations](known-limitations)
   - [FAQ](faq)
 
 - **Library API**
@@ -24,5 +25,7 @@
   - [Building](building)
   - [Testing](testing)
   - [Contributing](contributing)
+  - [Support Policy](support-policy)
+  - [Threat Model](threat-model)
   - [Troubleshooting](troubleshooting)
   - [Release Notes](release-notes)
