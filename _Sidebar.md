@@ -14,6 +14,7 @@
   - [FAQ](faq)
 
 - **Library API**
+  - [DocFX API Reference ↗](https://purelogiccode.github.io/XISOSharp/api/)
   - [Overview](library)
   - [XisoReader](api-xisoreader)
   - [XisoWriter](api-xisowriter)
