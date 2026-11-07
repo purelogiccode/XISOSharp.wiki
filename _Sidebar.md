@@ -3,6 +3,7 @@
 - **User Guide**
   - [Getting Started](getting-started)
   - [CLI Reference](cli)
+  - [Shell Completions & Man Page](shell-completions)
   - [Validation](validation)
   - [Redump & Disc Layouts](redump-workflows)
   - [Archival Workflows](archival)
