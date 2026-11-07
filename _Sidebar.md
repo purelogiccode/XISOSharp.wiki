@@ -29,4 +29,5 @@
   - [Support Policy](support-policy)
   - [Threat Model](threat-model)
   - [Troubleshooting](troubleshooting)
+  - [Benchmarks](benchmarks)
   - [Release Notes](release-notes)
