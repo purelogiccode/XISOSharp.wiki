@@ -73,7 +73,9 @@ The DocFX API link is absolute because the generated reference is published on P
 | [Building](building) | SDK requirements, build/publish, CI pipeline |
 | [Testing](testing) | Test suite, TestData, public corpus, reference-tool comparison, BattleTests |
 | [Benchmarks](benchmarks) | In-process BenchmarkDotNet baseline and reproducible extract-xiso/xdvdfs comparison |
-| [Contributing](contributing) | Contribution workflow, code style, PR guidelines |
+| [Contributing](contributing) | Contribution workflow, code style, definition of done, PR guidelines |
+| [Project History](project-history) | Completed releases, implemented baseline, reference oracles, upstream scan and progress log |
+| [Missing Features](https://github.com/purelogiccode/XISOSharp/blob/master/PlanToEnhance.md) | Current unimplemented feature list |
 | [Troubleshooting](troubleshooting) | Common errors and how to resolve them |
 | [Release Notes](release-notes) | What changed in each release |
 
