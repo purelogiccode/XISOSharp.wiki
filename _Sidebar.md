@@ -28,7 +28,6 @@
   - [Testing](testing)
   - [Contributing](contributing)
   - [Project History](project-history)
-  - [Missing Features](https://github.com/purelogiccode/XISOSharp/blob/master/PlanToEnhance.md)
   - [Support Policy](support-policy)
   - [Threat Model](threat-model)
   - [Troubleshooting](troubleshooting)
