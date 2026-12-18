@@ -90,7 +90,7 @@ Image inputs accept `.cso`/`.1.cso`, `.cci`/`.1.cci` and GOD header/`.data` sour
 | `--batch-recursive` | With `--batch`, search subdirectories recursively. Rejected without `--batch`. |
 | `--output-name <template>` | With a batch container verb, name outputs from `{name}` (source stem with a `.1` split marker and the container extension stripped), `{ext}` (source extension), and `{format}` (output format). Example: `--output-name "{name}.xiso.{format}"`. Relative templates resolve against each source's directory; a template without an extension gets the format's extension. Rejected without `--batch`. |
 | `--copy-out <iso> <path> <dest>` | Copy a single file **or an entire directory** out of an ISO to `<dest>`. Supports `--skip-existing` (resume) and `--continue-on-error`. |
-| `--copy-in <iso> <host> <path>` | Copy a host file **into** an ISO, modifying it in place: replaces `<path>` when it exists, adds it as a new file otherwise. A host directory is rejected fast (`InvalidDataException`, nothing written). Writes an `<iso>.old` backup first unless `--no-backup`. See [CopyIn](api-xisoreader#copyin). |
+| `--copy-in <iso> <host> <path>` | Copy a host file or directory **into** an ISO, modifying it in place: replaces `<path>` when it exists, or adds it as a new file/directory otherwise. Host directories merge recursively (existing subdirectories merge, files replace, new entries are added; `/` merges into the root); name collisions/types/space are validated before anything is written. Writes an `<iso>.old` backup first unless `--no-backup`. See [CopyIn](api-xisoreader#copyin). |
 | `--no-backup` | With `--copy-in` or `--repair`, skip the `<iso>.old` backup (rejected without either). |
 | `-r` | **Rewrite** each ISO as an optimized ISO (see [Optimized-tag detection](#optimized-tag-detection)). Already-optimized images are skipped. Output is **byte-identical** to `extract-xiso -r` (SHA-256 verified on real dumps): dirent attributes are re-encoded with the DIR/ARC defaults; pass `--preserve-attrs` to keep the source bits instead. |
 | `validate <src> <out>` | Standalone **validation** command — must be the **first** token. Both sides accept ISO, CISO/CCI (single or split), split plain-ISO sets, GOD and `.zar`. See [Validation](validation). |
@@ -596,6 +596,7 @@ XISOSharp --copy-out game.iso /media ./media_out
 
 # Patch one file into an image (replaces /config.ini; keeps game.iso.old backup)
 XISOSharp --copy-in game.iso ./my-config.ini /config.ini
+XISOSharp --copy-in game.iso ./mods /mods
 
 # --- Archival (Redump) ---
 
@@ -694,11 +695,12 @@ XISOSharp --checksum game.iso
 - **Automatic update checks:** every launch compares the running version against
   the latest GitHub release (at most one request per 24 h, cached in
   `%LocalAppData%/XISOSharp/update-check.json`). A newer release prints an
-  `[UPDATE]` notice to stderr with the release URL and the matching platform
-  asset (`release_<version>_<rid>.<ext>`: Windows `.zip`, Linux `.tar.gz`,
+  `[UPDATE]` notice to stderr with the matching platform asset download URL
+  (`release_<version>_<rid>.<ext>`: Windows `.zip`, Linux `.tar.gz`,
   macOS `.dmg`; RIDs `win-x64`, `win-arm64`, `linux-x64`, `linux-arm64`,
-  `MacOsX-x64`, `MacOsX-arm64`), and offers to open the release page on
-  interactive consoles. Skipped for `-q`/`-Q`/`-v`, test hosts, and
+  `MacOsX-x64`, `MacOsX-arm64`) and release notes URL, and offers to open that
+  download URL on interactive consoles (falling back to the release page when
+  the asset is absent). Skipped for `-q`/`-Q`/`-v`, test hosts, and
   `XISO_NO_UPDATE_CHECK=1`; never fails the run, never files a bug report.
 
 See also: [Getting Started](getting-started) · [Validation](validation) ·

@@ -102,7 +102,7 @@ Internal data structures stay in `XISOSharp.DataStructures`.
 | `StfsSharp.StfsPackage` / `StfsEntry` / `StfsPackageInfo` | Read-only XBLA/XBLIG single-file STFS package (from the `StfsSharp` package): file table, hash-chain block lists, `Find`, `ReadAllBytes`, `CopyTo`, `ExtractTo`, `Validate` hash-tree verification and volume/title metadata |
 | [`XisoExplorer`](api-utilities#xisoexplorer--xisoattributes) / [`XisoAttributes`](api-utilities#xisoexplorer--xisoattributes) | In-place exploration (list/get/copy/hash/XEX/XBE, bounded `OpenReadStream`, keep-open VFS mode) + Windows attribute mapping |
 | [`XisoWriter`](api-xisowriter) | Create and rewrite images + `build-image` remap (`CreateFromRemapTree`) |
-| [`XisoPatcher`](api-xisoreader#copyin) / [`DirectoryEntryTableWriter`](api-xisowriter#directoryentrytablewriter) | In-place file patching (`CopyIntoImage`) + single-table build/serialize primitive |
+| [`XisoPatcher`](api-xisoreader#copyin) / [`DirectoryEntryTableWriter`](api-xisowriter#directoryentrytablewriter) | In-place file/directory patching (`CopyIntoImage`) + single-table build/serialize primitive |
 | [`Logger`](api-utilities#logger) | Configurable text output with quiet/silent modes |
 | `ISourceFilesystem` / `SourceEntry` | Read-side source store for packing without host paths (1.8) |
 | `IXisoLogger` / `XisoLogOptions` / `XisoLogScope` | Per-call log sinks for concurrent operations (1.8) |
