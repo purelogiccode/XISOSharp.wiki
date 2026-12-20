@@ -33,8 +33,9 @@ Highlights:
 | Writer edge cases (empty dirs, large files, custom names) | `XisoWriterEdgeCaseTests.cs` |
 | AVL tree behavior | `AvlTreeTests.cs`, `AvlTreeEdgeCasesTests.cs`, `AvlNodeTests.cs` |
 | Audit | `AuditXisoTests.cs` |
-| Repair (class-C in-place, backup/dry-run, CISO/split refusals) | `XisoRepairTests.cs` |
-| Salvage rebuild (carry/drop, CISO, `--repair-out`, `-y`/`-n`) | `XisoSalvageTests.cs` |
+| Repair (class-C/ARC-05 in-place fixes, malformed padding, empty attributes, zero-length empty directories, duplicate reporting, backup/dry-run, CISO/split refusals) | `XisoRepairTests.cs` |
+| Salvage rebuild (carry/drop, preserved attributes, structured manifest, CISO, `--repair-out`/`--salvage-manifest`, `-y`/`-n`) | `XisoSalvageTests.cs`, `BacklogBatch9Tests.cs` |
+| STFS/GOD extraction progress and cancellation parity (`STF-02`) | `BacklogBatch9Tests.cs`, `StfsPackageTests.cs` |
 | Executable info (`GetXexInfo`/`GetXbeInfo`, explorer, CLI) | `XbeInfoTests.cs`, `XisoCsoExplorerTests.cs` |
 | Disc identity (`VolumeInfo.DiscFormat`, `-i`) | `XisoDiscFormatTests.cs` |
 | Validation | `XisoValidatorTests.cs`, `ValidationSidecarBatchTests.cs` |
@@ -49,6 +50,7 @@ Highlights:
 | Reader CWD removal (`Extract`/`UnpackImage` CWD-stable with and without `-d`, concurrent extracts, mid-run CWD change) | `UnpackImageTests.cs` |
 | Safe-extract name policy (`ExtractNamePolicy`/`UnpackOptions.NamePolicy`, CLI `--name-policy`, ISO/STFS/ZAR) | `ExtractNamePolicyTests.cs` |
 | Charset/create-name policy (`CreateNamePolicy`, CP1252/Latin-1 mapping) and ZAR nested filters/jobs/stream APIs | `BacklogBatch8Tests.cs`, `XisoNameRulesTests.cs` |
+| Repair/salvage reporting and STFS/GOD progress/cancellation (`ARC-05`/`STF-02`) | `BacklogBatch9Tests.cs` |
 | Stream/device/virtual-image APIs (`VirtualXisoBlockDevice`, writer/skeleton/splitter/redump/validator/DAT/disc/hash overloads, patcher sources/targets/container repack) | `ApiStreamBatch9Tests.cs` |
 | Table writer (offsets, encoding, byte-identity with writer output) | `DirectoryEntryTableWriterTests.cs` |
 | Snapshot (`Fixtures/test_fixture.iso` byte-identity; extract/rewrite SHA-256 per file) | `XisoSnapshotTests.cs` |
@@ -92,6 +94,7 @@ Highlights:
 | Host-I/O diagnostics (permission, long path, illegal name, existing destination, `ExtractFileException` detail, 42-character names) | `HostIoDiagnosticsTests.cs` |
 | Redump DAT verification (`XisoDat` parse/verify, verified/ambiguous/not-in-DAT/missing, CLI text/JSON) | `XisoDatTests.cs` |
 | GUI Xbox 360 tab (GOD/STFS argv parity, title panel formatting, asset builder) | `GuiXbox360Tests.cs`, `MainViewModelTests.cs`, `CliCommandsTests.cs` |
+| GUI Explorer and tool panels (`ExplorerViewModel` ISO/ZAR/STFS tree/metadata/bounded preview/hash/copy-out; Split/Join, Copy-in, Verify hashes/DAT, Disc info, XEX/XBE builder + CLI round-trips) | `GuiPanelsTests.cs`, `MainViewModelTests.cs`, `CliCommandsTests.cs` |
 | CLI conversion FILETIME parity and GUI-01 safety/policy options | `CliConversionFileTimeTests.cs`, `BacklogBatch5Tests.cs`, `CliCommandsTests.cs`, `MainViewModelTests.cs` |
 | Direct container/STFS conversion pipelines (`INP-05`) | `XisoConverterTests.cs`, `CliConvertPipelineTests.cs` |
 | Per-operation log/policy isolation (`FIX-02`) | `PerOperationOptionsTests.cs` |
