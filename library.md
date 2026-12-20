@@ -90,19 +90,21 @@ Internal data structures stay in `XISOSharp.DataStructures`.
 | [`XisoImage`](api-utilities#xisoimage) / `XisoImageHash` | Open-once disposable facade (list/read/extract/validate/title/hash, async wrappers) + full-image CRC32/MD5/SHA-1/SHA-256/SHA3-256 |
 | [`XisoReader`](api-xisoreader) | Verify, extract, list, tree, rewrite, info, `ls`, audit, repair, salvage, hash, per-file hash sidecars, copy-out, copy-in, checksum, filetime, split/join, loose XEX/XBE info, XEX title metadata, BlockDevice overloads |
 | `XisoDiscInfo` / `XisoDiscLayout` | Redump/XGD layout inspector: XGD type/wave, video/game partitions, PFI layer break, embedded/`sectors.txt` security ranges and consistency warnings |
-| `XisoNameRules` | Xbox 42-character component limit and the Latin-1/Windows-1252 storage contract (`GetComponentError`, `GetPathError`, `IsValidComponent`) |
+| `XisoNameRules` / `CreateNamePolicy` | Xbox 42-character component limit and Latin-1/Windows-1252 storage contract (`GetComponentError`, `GetPathError`, `IsValidComponent`) plus optional CP1252/Latin-1 mapping helpers (`DecodeLatin1`/`DecodeCp1252`/`EncodeLatin1`/`EncodeCp1252`) and create/pack/copy-in `Warn`/`Sanitize`/`AutoRename` host-name policies with shared collision diagnostics |
 | `HostIoDiagnostics` | Actionable host-I/O messages (path, operation, likely fix) for permission, long-path, sharing, existing-destination, illegal-name and full-disk errors |
 | `XisoDat` | Redump-style XML DAT parser/verifier: `game/rom` size + MD5/SHA-1/CRC32 matching with verified/ambiguous/not-in-DAT/missing reports |
 | `SymlinkMode` | `Follow` (default), `Skip` or `Reject` policy for create/pack/remap/Apply source walks |
-| `XisoSkeleton.Apply` | Skeleton overlay: restore original file data into a petrified skeleton, optionally verifying the `.hash`; the exact inverse of `Petrify` |
+| `XisoSkeleton.Apply` | Skeleton overlay: restore original file data into a petrified skeleton (path, stream or block-device sources/targets), optionally verifying the `.hash`; the exact inverse of `Petrify` |
 | `XbeAssets` | XBE logo / `$$XTIMAGE` / `$$XSIMAGE` extraction with BCL-only PNG and DDS output |
 | `XisoImageSource` / `XisoImageFormat` / `XisoImageSourceInfo` | Unified detection and open (`TryDetect`, `OpenRead`, `OpenBlockDevice`, `StripImageSuffix`) for ISO, split ISO, CISO, CCI, GOD/SVOD, split variants, ZAR and STFS packages |
 | `XisoCci` / `CciBlockDevice` | CCI/CCIM compression, extraction, stream APIs (`CompressStream`/`DecompressStream`), level capability profiles, default names and random access (CCISharp-backed) |
+| `XisoZarchive` / `ZarBlockDevice` | ZAR creation/listing/extraction/conversion from paths, streams, `IBlockDevice` views and `ISourceFilesystem` targets/sources; nested `$SystemUpdate` filtering, `IProgress` reports, cancellation, parallel extraction and virtual XISO view |
+| `VirtualXisoBlockDevice` | In-memory virtual XISO sector source over an `ISourceFilesystem` (or `FromDirectory`), with cached metadata, lazy file extents, `OpenRead` stream view and `WriteTo` materialization |
 | `XisoZarchive` (read APIs) | `ListZar`, `ExtractZar`, `ConvertZarToIso` alongside the existing `CreateZar` |
 | `StfsSharp.StfsPackage` / `StfsEntry` / `StfsPackageInfo` | Read-only XBLA/XBLIG single-file STFS package (from the `StfsSharp` package): file table, hash-chain block lists, `Find`, `ReadAllBytes`, `CopyTo`, `ExtractTo`, `Validate` hash-tree verification and volume/title metadata |
 | [`XisoExplorer`](api-utilities#xisoexplorer--xisoattributes) / [`XisoAttributes`](api-utilities#xisoexplorer--xisoattributes) | In-place exploration (list/get/copy/hash/XEX/XBE, bounded `OpenReadStream`, keep-open VFS mode) + Windows attribute mapping |
-| [`XisoWriter`](api-xisowriter) | Create and rewrite images + `build-image` remap (`CreateFromRemapTree`) |
-| [`XisoPatcher`](api-xisoreader#copyin) / [`DirectoryEntryTableWriter`](api-xisowriter#directoryentrytablewriter) | Transactional in-place file/directory patching and structural mutations (undo-journal rollback on failure/cancel, growable, progress) + single-table build/serialize primitive |
+| [`XisoWriter`](api-xisowriter) | Create and rewrite images (including direct `Stream`/`IBlockDevice` output) + `build-image` remap (`CreateFromRemapTree`) |
+| [`XisoPatcher`](api-xisoreader#copyin) / [`DirectoryEntryTableWriter`](api-xisowriter#directoryentrytablewriter) | Transactional in-place file/directory patching (host, `ISourceFilesystem` and stream sources; path, stream and device targets; container repack via `CopyIntoNewImage`) and structural mutations (undo-journal rollback on failure/cancel, growable, progress) + single-table build/serialize primitive |
 | [`Logger`](api-utilities#logger) | Configurable text output with quiet/silent modes |
 | `ISourceFilesystem` / `SourceEntry` | Read-side source store for packing without host paths (1.8) |
 | `IXisoLogger` / `XisoLogOptions` / `XisoLogScope` | Per-call log sinks for concurrent operations (1.8) |
@@ -475,7 +477,12 @@ using var cts = new CancellationTokenSource();
     "source_dir", "./out", null, null, "game.iso", null, cts.Token);
 ```
 
-Async variants: `XisoReader.DecodeXisoAsync`, `XisoWriter.CreateXisoAsync`.
+Async variants: `XisoReader.DecodeXisoAsync`/`ExtractAsync`,
+`XisoWriter.CreateXisoAsync`/`PackFromDirectoryAsync`,
+`XisoSplitter.SplitAsync`/`SplitHalvesAsync`/`JoinAsync`,
+`XisoSkeleton.PetrifyAsync`/`ApplyAsync`/`VerifyHashesAsync`,
+`XisoRedump.*Async`, `XisoPatcher.CopyIntoImageAsync` and
+`XisoZarchive.ExtractZarAsync`.
 
 Cancellation is honored per entry during extraction (an interrupted unpack throws
 `OperationCanceledException` without touching the process working directory), and extract

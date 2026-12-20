@@ -68,7 +68,11 @@ The CLI and GUI manifests opt into `longPathAware`, and extraction rejects or
 sanitizes path separators, drive-relative colons, trailing dots/spaces and DOS
 device names (`CON`, `NUL`, `COM1`…). `--name-policy reject|sanitize|skip` (and
 `UnpackOptions.NamePolicy`) chooses fail-fast, collision-safe renaming, or
-skipping for a recovery run. The OS must still have long paths enabled
+skipping for a recovery run. For create/pack/copy-in, `--name-policy
+warn|sanitize|auto-rename` (and `CreateNamePolicy`) handles the Xbox 42-character
+Latin-1 contract instead of only `--strict-names`; `XisoNameRules` also exposes
+optional Windows-1252 `0x80..0x9F` mapping helpers while default readers remain
+byte-preserving Latin-1. The OS must still have long paths enabled
 (`LongPathsEnabled`) on Windows 10 1607+.
 
 ## Archival metadata
@@ -115,7 +119,20 @@ skipping for a recovery run. The OS must still have long paths enabled
   matters.
 - ZArchive inputs expose a read-only virtual XISO view and random-access entry
   streams; the synthesized layout is deterministic but is not byte-identical to
-  `XisoWriter`-created images (the tree/checksums are identical).
+  `XisoWriter`-created images (the tree/checksums are identical). ZAR extraction
+  honors nested `$SystemUpdate` filtering, size-aware `skipExisting`,
+  `ExtractNamePolicy`, `jobs` 1..64 (sequential for non-thread-safe
+  `IFilesystem` destinations), progress and cancellation; stream/device/`ISourceFilesystem`
+  create/list/extract/convert overloads are available. A `ZarBlockDevice` over a
+  caller stream follows the standard `leaveOpen` ownership contract.
+- Plain writers/readers accept caller-owned streams and `IBlockDevice` views
+  (writer/rewrite/skeleton/split/redump/validator/hash/DAT/disc info); virtual
+  images from `VirtualXisoBlockDevice` exist in memory and require the caller to
+  materialize them (`WriteTo`/`OpenRead`) for path-only tools. Stream/device
+  targets of `XisoPatcher.CopyIntoImage` do not create `.old` backups (the
+  caller owns the snapshot). In-place patching still targets plain writable
+  sector images; container/STFS/GOD/split sources can be patched to a new plain
+  ISO with `XisoPatcher.CopyIntoNewImage`.
 
 ## Platforms and support
 
